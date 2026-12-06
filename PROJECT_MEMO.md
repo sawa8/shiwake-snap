@@ -129,9 +129,9 @@
 - [x] PROMPT.md 最新版に更新
 - [x] PROJECT_MEMO.md 試行錯誤記録の書き出し
 - [x] CLAUDE.md 開発記録作成
-- [ ] GitHubリポジトリ作成・push
-- [ ] GitHub Pages デプロイ
-- [ ] 公開URL確認
+- [x] GitHubリポジトリ作成・push
+- [x] GitHub Pages デプロイ
+- [x] 公開URL確認（https://sawa8.github.io/shiwake-snap/）
 - [ ] 動作確認記録（ライター＋明細A）
 
 ---
