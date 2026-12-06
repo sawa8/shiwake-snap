@@ -1015,7 +1015,7 @@ function renderStep3(el) {
 
   if (dupeOriginals.size > 0) {
     if (unresolvedDupes.length > 0) {
-      html += `<div class="warning-box">重複の可能性がある明細が ${dupes.length} 組あります（未確認 ${unresolvedDupes.length} 件）。「要チェック」フィルタで要判断・重複をまとめて確認できます。</div>`;
+      html += `<div class="warning-box">重複の可能性がある明細が ${dupes.length} 組あります（未確認 ${unresolvedDupes.length} 件）。「要判断」フィルタで重複もまとめて確認できます。</div>`;
     } else {
       html += `<div class="info-box">重複の可能性がある明細 ${dupes.length} 組はすべて確認済みです。</div>`;
     }
@@ -1032,9 +1032,6 @@ function renderStep3(el) {
   // Filter + page size
   const filterOptions = ["すべて", "事業候補", "私用候補", "要判断", "収入", "返金"];
   if (dupeOriginals.size > 0) filterOptions.push("重複");
-  // "要チェック" shows 要判断 + unresolved duplicates together
-  const hasCheckItems = handan.length > 0 || unresolvedDupes.length > 0;
-  if (hasCheckItems) filterOptions.splice(3, 0, "要チェック");
 
   html += `<div class="filter-row">
     <label style="font-weight:600;">表示する区分:</label>
@@ -1046,13 +1043,13 @@ function renderStep3(el) {
     </select>
   </div>`;
 
-  // Filter data
+  // Filter data — 「要判断」には未確認の重複も含めて表示
   let displayData;
   if (state.s3Filter === "すべて") {
     displayData = originalIndices.map((oi, fi) => ({oi, fi}));
   } else if (state.s3Filter === "重複") {
     displayData = originalIndices.map((oi, fi) => ({oi, fi})).filter(x => dupeOriginals.has(x.oi));
-  } else if (state.s3Filter === "要チェック") {
+  } else if (state.s3Filter === "要判断") {
     displayData = originalIndices.map((oi, fi) => ({oi, fi})).filter(x =>
       state.classifiedData[x.oi].kubun === "要判断" || (dupeOriginals.has(x.oi) && !state.reviewedDupes.has(x.oi))
     );
@@ -1121,7 +1118,7 @@ function renderStep3(el) {
   const canProceed = handan.length === 0 && unresolvedDupes.length === 0;
 
   if (handan.length > 0 && unresolvedDupes.length > 0) {
-    html += `<div class="warning-box">「要判断」が ${handan.length} 件、未確認の重複が ${unresolvedDupes.length} 件あります。「要チェック」フィルタで確認してください。</div>`;
+    html += `<div class="warning-box">「要判断」が ${handan.length} 件、未確認の重複が ${unresolvedDupes.length} 件あります。「要判断」フィルタで確認してください。</div>`;
   } else if (handan.length > 0) {
     html += `<div class="warning-box">「要判断」が ${handan.length} 件残っています。すべて「事業候補」か「私用候補」に変更してください。</div>`;
   } else if (unresolvedDupes.length > 0) {
