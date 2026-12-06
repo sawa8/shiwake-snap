@@ -199,6 +199,7 @@ let state = {
   csvFormat: null,
   classifiedData: null,  // array of objects
   deletedRows: new Set(),
+  reviewedDupes: new Set(),
   confirmed: false,
   s3Filter: "すべて",
   s3Page: 1,
@@ -947,6 +948,7 @@ function runClassification() {
   const profileRules = buildProfileRules();
   state.classifiedData = classifyAll(state.uploadedData, profileRules);
   state.deletedRows = new Set();
+  state.reviewedDupes = new Set();
   state.confirmed = false;
   state.s3Filter = "すべて";
   state.s3Page = 1;
@@ -991,6 +993,9 @@ function renderStep3(el) {
   html += `<h3>STEP 3: 仕分け結果</h3>`;
   html += `<p style="margin:8px 0;font-size:0.9rem;">区分が違う場合は、各行の左側のボタンで変更できます。</p>`;
 
+  // Unresolved duplicates (not deleted and not reviewed)
+  const unresolvedDupes = [...dupeOriginals].filter(oi => !state.deletedRows.has(oi) && !state.reviewedDupes.has(oi));
+
   // Summary cards
   const summaries = [
     {label:"事業候補", count:kehi.length, total:kehi.reduce((s,r)=>s+r.amount,0), color:"#86AC41"},
@@ -999,14 +1004,21 @@ function renderStep3(el) {
     {label:"収入", count:income.length, total:income.reduce((s,r)=>s+r.amount,0), color:"#34675C"},
     {label:"返金", count:refund.length, total:refund.reduce((s,r)=>s+r.amount,0), color:"#7DA3A1"},
   ];
+  if (dupeOriginals.size > 0) {
+    summaries.push({label:"重複", count:dupeOriginals.size, total:0, color:"#E67E22", note: unresolvedDupes.length > 0 ? `(未確認${unresolvedDupes.length}件)` : "(確認済)"});
+  }
   html += `<div class="summary-cards">`;
   for (const s of summaries) {
-    html += `<div class="summary-card"><h3>${s.label}</h3><div class="num" style="color:${s.color}">${s.count}件</div><div class="sub">${formatAmount(s.total)} 円</div></div>`;
+    html += `<div class="summary-card"><h3>${s.label}</h3><div class="num" style="color:${s.color}">${s.count}件</div><div class="sub">${s.note || formatAmount(s.total) + ' 円'}</div></div>`;
   }
   html += `</div>`;
 
   if (dupeOriginals.size > 0) {
-    html += `<div class="warning-box">重複の可能性がある明細が ${dupes.length} 組あります。フィルタで「重複」を選ぶと該当行だけ表示できます。</div>`;
+    if (unresolvedDupes.length > 0) {
+      html += `<div class="warning-box">重複の可能性がある明細が ${dupes.length} 組あります（未確認 ${unresolvedDupes.length} 件）。「要チェック」フィルタで要判断・重複をまとめて確認できます。</div>`;
+    } else {
+      html += `<div class="info-box">重複の可能性がある明細 ${dupes.length} 組はすべて確認済みです。</div>`;
+    }
   }
 
   // Bulk actions
@@ -1020,6 +1032,9 @@ function renderStep3(el) {
   // Filter + page size
   const filterOptions = ["すべて", "事業候補", "私用候補", "要判断", "収入", "返金"];
   if (dupeOriginals.size > 0) filterOptions.push("重複");
+  // "要チェック" shows 要判断 + unresolved duplicates together
+  const hasCheckItems = handan.length > 0 || unresolvedDupes.length > 0;
+  if (hasCheckItems) filterOptions.splice(3, 0, "要チェック");
 
   html += `<div class="filter-row">
     <label style="font-weight:600;">表示する区分:</label>
@@ -1037,6 +1052,10 @@ function renderStep3(el) {
     displayData = originalIndices.map((oi, fi) => ({oi, fi}));
   } else if (state.s3Filter === "重複") {
     displayData = originalIndices.map((oi, fi) => ({oi, fi})).filter(x => dupeOriginals.has(x.oi));
+  } else if (state.s3Filter === "要チェック") {
+    displayData = originalIndices.map((oi, fi) => ({oi, fi})).filter(x =>
+      state.classifiedData[x.oi].kubun === "要判断" || (dupeOriginals.has(x.oi) && !state.reviewedDupes.has(x.oi))
+    );
   } else {
     displayData = originalIndices.map((oi, fi) => ({oi, fi})).filter(x => state.classifiedData[x.oi].kubun === state.s3Filter);
   }
@@ -1067,12 +1086,13 @@ function renderStep3(el) {
       const row = state.classifiedData[oi];
       const isDupe = dupeOriginals.has(oi);
       const isChangeable = ["事業候補","私用候補","要判断"].includes(row.kubun);
-      const dupeTag = isDupe ? ' <span class="tag-dupe">重複</span>' : '';
+      const isDupeReviewed = state.reviewedDupes.has(oi);
+      const dupeTag = isDupe ? (isDupeReviewed ? ' <span class="tag-dupe" style="background:#7DA3A1;">重複✓</span>' : ' <span class="tag-dupe">重複</span>') : '';
 
       html += `<tr>`;
       // Action buttons (LEFT side)
       html += `<td style="white-space:nowrap;">`;
-      if (isChangeable) {
+      if (isChangeable || isDupe) {
         const kehiCls = row.kubun === "事業候補" ? "btn-selected-kehi" : "";
         const shiyoCls = row.kubun === "私用候補" ? "btn-selected-shiyo" : "";
         html += `<button class="btn btn-sm ${kehiCls}" onclick="manualChange(${oi},'事業候補')">事業</button> `;
@@ -1098,13 +1118,19 @@ function renderStep3(el) {
 
   html += `<hr>`;
 
-  if (handan.length > 0) {
+  const canProceed = handan.length === 0 && unresolvedDupes.length === 0;
+
+  if (handan.length > 0 && unresolvedDupes.length > 0) {
+    html += `<div class="warning-box">「要判断」が ${handan.length} 件、未確認の重複が ${unresolvedDupes.length} 件あります。「要チェック」フィルタで確認してください。</div>`;
+  } else if (handan.length > 0) {
     html += `<div class="warning-box">「要判断」が ${handan.length} 件残っています。すべて「事業候補」か「私用候補」に変更してください。</div>`;
+  } else if (unresolvedDupes.length > 0) {
+    html += `<div class="warning-box">未確認の重複が ${unresolvedDupes.length} 件あります。重複明細を確認し、「事業」「私用」で区分を確定するか「削除」してください。</div>`;
   }
 
   html += `<div class="nav-buttons">
     <button class="btn" onclick="goStep(2)">戻る: CSV読込</button>
-    <button class="btn btn-primary" onclick="goStep(4)" ${handan.length > 0 ? 'disabled' : ''}>次へ: CSV出力</button>
+    <button class="btn btn-primary" onclick="goStep(4)" ${!canProceed ? 'disabled' : ''}>次へ: CSV出力</button>
   </div>`;
 
   html += `</div>`;
@@ -1146,6 +1172,8 @@ function manualChange(idx, newKubun) {
     row.reason = `[手動変更→${newKubun}] ${origReason}`;
   }
   row.kubun = newKubun;
+  // Mark duplicate as reviewed when user explicitly sets kubun
+  state.reviewedDupes.add(idx);
   renderStep3(document.getElementById("stepContent"));
 }
 
@@ -1387,6 +1415,7 @@ function resetAll() {
     csvFormat: null,
     classifiedData: null,
     deletedRows: new Set(),
+    reviewedDupes: new Set(),
     confirmed: false,
     s3Filter: "すべて",
     s3Page: 1,
