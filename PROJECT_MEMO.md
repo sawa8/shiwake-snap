@@ -132,7 +132,7 @@
 - [x] GitHubリポジトリ作成・push
 - [x] GitHub Pages デプロイ
 - [x] 公開URL確認（https://sawa8.github.io/shiwake-snap/）
-- [ ] 動作確認記録（ライター＋明細A）
+- [x] 動作確認記録（ライター＋明細A）
 
 ---
 
